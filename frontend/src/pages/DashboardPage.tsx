@@ -410,7 +410,7 @@ export const DashboardPage: React.FC = () => {
                 <MapContainer center={mapCenter} zoom={8} className="w-full h-full">
                   <TileLayer
                     attribution="&copy; OpenStreetMap contributors"
-                    url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
                   {data.geographic_distribution.map((g) => (
                     <CircleMarker
