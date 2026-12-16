@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleMarker, MapContainer, Popup, TileLayer, Circle } from "react-leaflet";
-import { AlertTriangle, ClipboardCheck, Layers, MapPin, RefreshCw, Search, X } from "lucide-react";
-import { api, resolveImageUrl } from "../services/api";
+import { AlertTriangle, ClipboardCheck, Layers, MapPin, Plus, RefreshCw, Search, X } from "lucide-react";
+import { api, getApiErrorMessage, resolveImageUrl } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
+import { useToast } from "../contexts/ToastContext";
 import { DemoTag, StatusBadge } from "../components/StatusBadge";
-import type { Inspection, Intervention, MaintenanceAlert } from "../types";
+import { Button } from "../components/ui/Button";
+import type { Inspection, Intervention, MaintenanceAlert, RoadLocation } from "../types";
 
 interface ClusterItem {
   cluster_id: string;
@@ -31,16 +34,56 @@ function getMarkerColor(item: Intervention): string {
 }
 
 export const MapPage: React.FC = () => {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const queryClient = useQueryClient();
+  const canCreateLocation = !!user && ["admin", "authority", "inspector"].includes(user.role);
+
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
   const [verifFilter, setVerifFilter] = useState("");
   const [showClusters, setShowClusters] = useState(true);
   const [selected, setSelected] = useState<Intervention | null>(null);
+  const [locModalOpen, setLocModalOpen] = useState(false);
+  const [locName, setLocName] = useState("");
+  const [locCat, setLocCat] = useState("National Highway");
+  const [locType, setLocType] = useState("4-Lane Divided");
+  const [locDistrict, setLocDistrict] = useState("");
+  const [locLat, setLocLat] = useState("12.8231");
+  const [locLon, setLocLon] = useState("80.0442");
 
   const { data: interventions = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["interventions-map"],
     queryFn: async () => (await api.get<Intervention[]>("/api/interventions")).data,
+  });
+
+  const { data: allLocations = [] } = useQuery({
+    queryKey: ["road-locations"],
+    queryFn: async () => (await api.get<RoadLocation[]>("/api/locations")).data,
+  });
+
+  const createLocationMutation = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post<RoadLocation>("/api/locations", {
+          name: locName,
+          road_category: locCat,
+          road_type: locType,
+          district: locDistrict || undefined,
+          latitude: Number(locLat),
+          longitude: Number(locLon),
+        })
+      ).data,
+    onSuccess: (created) => {
+      queryClient.invalidateQueries({ queryKey: ["road-locations"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-analytics"] });
+      setLocName("");
+      setLocDistrict("");
+      setLocModalOpen(false);
+      addToast(`Road location "${created.name}" registered.`, "success");
+    },
+    onError: (err) => addToast(getApiErrorMessage(err), "error"),
   });
 
   const { data: clusters = [] } = useQuery({
@@ -88,20 +131,34 @@ export const MapPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Legend */}
-        <div className="flex flex-wrap items-center gap-3 bg-[#151F30] border border-slate-800 rounded-xl px-4 py-2 text-xs">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#35C98A]" /> Verified Visually
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#F5B942]" /> Pending Verification
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#FF5C68]" /> Critical / Damaged
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#4D8DFF]" /> Under Inspection
-          </span>
+        <div className="flex flex-wrap items-center gap-3">
+          {canCreateLocation && (
+            <Button
+              variant="primary"
+              onClick={() => setLocModalOpen(true)}
+              icon={<Plus className="w-3.5 h-3.5" />}
+            >
+              Register Road Location
+            </Button>
+          )}
+          {/* Legend */}
+          <div className="flex flex-wrap items-center gap-3 bg-[#151F30] border border-slate-800 rounded-xl px-4 py-2 text-xs">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#35C98A]" /> Verified Visually
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#F5B942]" /> Pending Verification
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#FF5C68]" /> Critical / Damaged
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#4D8DFF]" /> Under Inspection
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#35D6C5]" /> Standalone Location
+            </span>
+          </div>
         </div>
       </div>
 
@@ -174,21 +231,35 @@ export const MapPage: React.FC = () => {
         </button>
       </div>
 
-      {!isLoading && !isError && filtered.length === 0 && (
-        <div className="bg-[#151F30] border border-slate-800 rounded-xl px-4 py-3 text-xs text-[#F5B942] flex items-center justify-between">
-          <span>No road interventions match your current map filter criteria.</span>
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setTypeFilter("");
-              setSeverityFilter("");
-              setVerifFilter("");
-            }}
-            className="text-[#35D6C5] hover:underline font-semibold"
-          >
-            Reset Filters
-          </button>
+      {!isLoading && !isError && filtered.length === 0 && allLocations.length === 0 && (
+        <div className="bg-[#151F30] border border-slate-800 rounded-xl px-4 py-3 text-xs text-[#F5B942] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {interventions.length === 0
+              ? "No road locations or interventions registered yet. Register a road location or create an intervention to display GPS markers."
+              : "No road interventions match your current map filter criteria."}
+          </span>
+          {interventions.length === 0 && canCreateLocation ? (
+            <button
+              type="button"
+              onClick={() => setLocModalOpen(true)}
+              className="text-[#35D6C5] hover:underline font-semibold"
+            >
+              Register First Road Location
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setTypeFilter("");
+                setSeverityFilter("");
+                setVerifFilter("");
+              }}
+              className="text-[#35D6C5] hover:underline font-semibold"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       )}
 
@@ -216,6 +287,27 @@ export const MapPage: React.FC = () => {
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                 url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
               />
+
+              {allLocations
+                .filter((loc) => !interventions.some((iv) => iv.location_id === loc.id))
+                .map((loc) => (
+                  <CircleMarker
+                    key={`loc-${loc.id}`}
+                    center={[loc.latitude, loc.longitude]}
+                    radius={7}
+                    pathOptions={{ color: "#35D6C5", fillColor: "#35D6C5", fillOpacity: 0.8, weight: 2 }}
+                  >
+                    <Popup>
+                      <div className="text-xs space-y-1">
+                        <div className="font-semibold text-[#35D6C5]">{loc.name}</div>
+                        <div className="text-slate-300">
+                          {loc.road_category} • {loc.road_type}
+                        </div>
+                        <div className="text-[11px] text-[#94A3B8]">Standalone location awaiting intervention</div>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
+                ))}
 
               {showClusters &&
                 clusters.map((c) => (
@@ -419,6 +511,123 @@ export const MapPage: React.FC = () => {
           </aside>
         )}
       </div>
+
+      {/* Standalone Road Location Registration Modal */}
+      {locModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="register-location-heading"
+        >
+          <div className="w-full max-w-lg bg-[#111A2B] border border-slate-700 rounded-2xl p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between">
+              <h2 id="register-location-heading" className="font-display text-lg font-bold">
+                Register Road Location
+              </h2>
+              <button
+                type="button"
+                onClick={() => setLocModalOpen(false)}
+                className="p-1.5 rounded bg-[#151F30] text-slate-300"
+                aria-label="Close location modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                createLocationMutation.mutate();
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label htmlFor="loc-name" className="block text-[#94A3B8] mb-1">
+                  Road Corridor / Junction Name *
+                </label>
+                <input
+                  id="loc-name"
+                  required
+                  value={locName}
+                  onChange={(e) => setLocName(e.target.value)}
+                  placeholder="e.g. NH-44 Krishnagiri School Curve KM-18"
+                  className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="loc-cat" className="block text-[#94A3B8] mb-1">Road Category</label>
+                  <select
+                    id="loc-cat"
+                    value={locCat}
+                    onChange={(e) => setLocCat(e.target.value)}
+                    className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-3 py-2"
+                  >
+                    <option value="National Highway">National Highway</option>
+                    <option value="State Highway">State Highway</option>
+                    <option value="Rural Road">Rural Road</option>
+                    <option value="Urban Arterial">Urban Arterial</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="loc-type" className="block text-[#94A3B8] mb-1">Road Type</label>
+                  <input
+                    id="loc-type"
+                    required
+                    value={locType}
+                    onChange={(e) => setLocType(e.target.value)}
+                    className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-3 py-2"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label htmlFor="loc-dist" className="block text-[#94A3B8] mb-1">District</label>
+                  <input
+                    id="loc-dist"
+                    value={locDistrict}
+                    onChange={(e) => setLocDistrict(e.target.value)}
+                    placeholder="Optional"
+                    className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-2.5 py-2"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="loc-lat" className="block text-[#94A3B8] mb-1">Latitude</label>
+                  <input
+                    id="loc-lat"
+                    type="number"
+                    step="0.0001"
+                    required
+                    value={locLat}
+                    onChange={(e) => setLocLat(e.target.value)}
+                    className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-2.5 py-2"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="loc-lon" className="block text-[#94A3B8] mb-1">Longitude</label>
+                  <input
+                    id="loc-lon"
+                    type="number"
+                    step="0.0001"
+                    required
+                    value={locLon}
+                    onChange={(e) => setLocLon(e.target.value)}
+                    className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-2.5 py-2"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" onClick={() => setLocModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" loading={createLocationMutation.isPending}>
+                  Save Road Location
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

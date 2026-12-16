@@ -18,6 +18,7 @@ import { useToast } from "../contexts/ToastContext";
 import { BeforeAfterSlider } from "../components/BeforeAfterSlider";
 import { InterventionLifecycle } from "../components/InterventionLifecycle";
 import { DemoTag, StatusBadge } from "../components/StatusBadge";
+import { EmptyState } from "../components/ui/EmptyState";
 import type {
   AIVerification,
   EvidenceFile,
@@ -34,6 +35,7 @@ export const VerificationPage: React.FC = () => {
 
   const {
     data: interventions = [],
+    isLoading: interventionsLoading,
     isError: interventionsError,
     refetch: refetchInterventions,
   } = useQuery({
@@ -257,7 +259,7 @@ export const VerificationPage: React.FC = () => {
         </select>
       </div>
 
-      {interventionsError && (
+      {interventionsError ? (
         <div
           role="alert"
           className="bg-[#FF5C68]/10 border border-[#FF5C68]/40 rounded-xl p-4 flex items-center justify-between gap-4 text-xs text-[#FF5C68]"
@@ -271,7 +273,16 @@ export const VerificationPage: React.FC = () => {
             <RefreshCw className="w-3.5 h-3.5" /> Retry
           </button>
         </div>
-      )}
+      ) : !interventionsLoading && interventions.length === 0 ? (
+        <EmptyState
+          icon={<ScanEye className="w-5 h-5" />}
+          title="No Interventions Available for Verification"
+          description="Register a hazardous road location and safety intervention first, then upload before and after photographs for AI-assisted verification."
+          actionLabel="Register First Intervention"
+          actionTo="/app/interventions"
+        />
+      ) : (
+        <>
 
       {/* 4-Pillar Epistemic Status Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -779,6 +790,8 @@ export const VerificationPage: React.FC = () => {
           inspections={inspections}
           alerts={alerts}
         />
+      )}
+        </>
       )}
     </div>
   );

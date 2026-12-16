@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, FileText } from "lucide-react";
 import { api, resolveImageUrl } from "../services/api";
 import { DemoTag, StatusBadge } from "../components/StatusBadge";
+import { EmptyState } from "../components/ui/EmptyState";
 import type { Intervention } from "../types";
 
 export const ReportsPage: React.FC = () => {
@@ -11,7 +12,7 @@ export const ReportsPage: React.FC = () => {
   const initialId = Number(searchParams.get("interventionId")) || 0;
   const [selectedId, setSelectedId] = useState<number>(initialId);
 
-  const { data: interventions = [] } = useQuery({
+  const { data: interventions = [], isLoading: interventionsLoading } = useQuery({
     queryKey: ["interventions"],
     queryFn: async () => (await api.get<Intervention[]>("/api/interventions")).data,
   });
@@ -117,6 +118,14 @@ export const ReportsPage: React.FC = () => {
         <div className="bg-[#151F30] border border-[#FF5C68]/40 rounded-xl p-8 text-center text-xs text-[#FF5C68]">
           Failed to generate intervention report preview from backend API.
         </div>
+      ) : !interventionsLoading && interventions.length === 0 ? (
+        <EmptyState
+          icon={<FileText className="w-5 h-5" />}
+          title="No Interventions Registered for Reporting"
+          description="Create at least one road safety intervention before generating site-level or portfolio accountability PDF reports."
+          actionLabel="Register First Intervention"
+          actionTo="/app/interventions"
+        />
       ) : isLoading || !report ? (
         <div className="bg-[#151F30] border border-slate-800 rounded-xl p-8 text-center text-xs text-[#94A3B8]">
           Generating structured intervention dossier...

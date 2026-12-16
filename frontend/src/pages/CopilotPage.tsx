@@ -535,7 +535,11 @@ export const CopilotPage: React.FC = () => {
             </div>
           ) : (
             <div className="bg-[#151F30] border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
-              {briefLoading || !decisionBrief ? (
+              {selectedId === 0 ? (
+                <div className="py-8 text-center text-[#94A3B8]">
+                  Register an intervention first to generate a 9-section decision brief.
+                </div>
+              ) : briefLoading || !decisionBrief ? (
                 <div className="py-8 text-center text-[#94A3B8]">Compiling 9-section decision brief...</div>
               ) : (
                 <div className="space-y-3">
