@@ -73,11 +73,17 @@ def _load_full_context(db: Session) -> List[Intervention]:
     )
 
 
-def _post_gemini(url: str, body: Dict[str, Any]) -> Dict[str, Any]:
+def _post_gemini(url: str, body: Dict[str, Any], headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     with httpx.Client(timeout=12.0) as client:
-        resp = client.post(url, json=body)
+        resp = client.post(url, json=body, headers=headers or {})
         resp.raise_for_status()
         return resp.json()
+
+
+def _format_gemini_error(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTPStatusError ({exc.response.status_code})"
+    return type(exc).__name__
 
 
 def _call_gemini_grounded(
@@ -117,8 +123,9 @@ def _call_gemini_grounded(
     )
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+        f"{settings.GEMINI_MODEL}:generateContent"
     )
+    headers = {"x-goog-api-key": settings.GEMINI_API_KEY}
     body = {
         "contents": [{"parts": [{"text": system_prompt}, {"text": payload_text}]}],
         "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"},
@@ -127,7 +134,7 @@ def _call_gemini_grounded(
     last_err = "unknown_error"
     for attempt in range(2):
         try:
-            raw = _post_gemini(url, body)
+            raw = _post_gemini(url, body, headers=headers)
             txt = raw["candidates"][0]["content"]["parts"][0]["text"]
             parsed = json.loads(txt)
             interp = str(parsed.get("ai_interpretation", "")).strip()
@@ -135,7 +142,7 @@ def _call_gemini_grounded(
                 return interp, True, None
             last_err = "empty_gemini_interpretation"
         except Exception as exc:
-            last_err = f"{type(exc).__name__}: {exc}"
+            last_err = _format_gemini_error(exc)
             logger.warning("Gemini Copilot attempt %d failed: %s", attempt + 1, last_err)
 
     return None, False, f"Gemini unavailable ({last_err}); deterministic DB rule engine active."

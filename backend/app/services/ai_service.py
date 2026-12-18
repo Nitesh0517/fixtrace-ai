@@ -54,20 +54,24 @@ def _call_gemini_vision(
 
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+            f"{settings.GEMINI_MODEL}:generateContent"
         )
+        headers = {"x-goog-api-key": settings.GEMINI_API_KEY}
         payload = {
             "contents": [{"parts": parts}],
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
         }
         with httpx.Client(timeout=20.0) as client:
-            resp = client.post(url, json=payload)
+            resp = client.post(url, json=payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
             text = data["candidates"][0]["content"]["parts"][0]["text"]
             return json.loads(text)
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Gemini Vision call failed (HTTP %s); continuing with local CV pipeline.", exc.response.status_code)
+        return None
     except Exception as exc:
-        logger.warning("Gemini Vision call failed; continuing with local CV pipeline: %s", exc)
+        logger.warning("Gemini Vision call failed (%s); continuing with local CV pipeline.", type(exc).__name__)
         return None
 
 

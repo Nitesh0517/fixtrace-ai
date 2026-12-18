@@ -4,13 +4,17 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+database_url = settings.DATABASE_URL
+if database_url.startswith("postgres://"):
+    database_url = database_url.replace("postgres://", "postgresql://", 1)
+
+is_sqlite = database_url.startswith("sqlite")
 
 engine_kwargs = {"pool_pre_ping": True}
 if is_sqlite:
     engine_kwargs["connect_args"] = {"check_same_thread": False}
 
-engine = create_engine(settings.DATABASE_URL, **engine_kwargs)
+engine = create_engine(database_url, **engine_kwargs)
 
 if is_sqlite:
     @event.listens_for(engine, "connect")

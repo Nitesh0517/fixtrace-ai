@@ -270,9 +270,11 @@ def test_security_hardening_and_audit_trail(client):
     import pytest
     from app.core.config import Settings
 
-    # 1. Production secret enforcement
+    # 1. Production secret enforcement (ignore local .env override)
     with pytest.raises(ValueError):
-        Settings(ENVIRONMENT="production")
+        Settings(_env_file=None, ENVIRONMENT="production")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, ENVIRONMENT="production", SECRET_KEY="short")
 
     # 2. Invalid sort_by does not cause SQLAlchemy 500
     sort_res = client.get("/api/interventions?sort_by=location&sort_order=desc")
