@@ -27,9 +27,9 @@ class AuthorityOut(AuthorityBase):
 
 class UserRegister(BaseModel):
     email: EmailStr
-    full_name: str = Field(..., min_length=2, max_length=200)
-    password: str = Field(..., min_length=6, max_length=128)
-    role: str = Field(default="evaluator")
+    full_name: str = Field(default="Road Safety User", min_length=1, max_length=200)
+    password: str = Field(..., min_length=4, max_length=128)
+    role: str = Field(default="inspector")
     authority_id: Optional[int] = None
 
     @field_validator("role")

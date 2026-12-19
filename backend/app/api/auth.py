@@ -30,9 +30,10 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         payload.role if payload.role in ("evaluator", "inspector") else "evaluator"
     )
 
+    clean_name = payload.full_name.strip() or payload.email.split("@", 1)[0]
     user = User(
         email=payload.email.lower(),
-        full_name=payload.full_name,
+        full_name=clean_name,
         hashed_password=hash_password(payload.password),
         role=assigned_role,
         authority_id=payload.authority_id,

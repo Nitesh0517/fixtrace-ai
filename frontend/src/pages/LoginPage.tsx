@@ -36,23 +36,53 @@ export const LoginPage: React.FC = () => {
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState("inspector");
   const [submitting, setSubmitting] = useState(false);
+  const [showQuickCreate, setShowQuickCreate] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setShowQuickCreate(false);
     try {
       if (mode === "login") {
         await login(email, password);
         addToast("Signed in to FIXTRACE Mission Control.", "success");
       } else {
+        const derivedName = fullName.trim() || email.split("@")[0] || "Field User";
         await register({
           email,
-          full_name: fullName,
+          full_name: derivedName,
           password,
-          role: needsBootstrap ? role : role === "inspector" || role === "evaluator" ? role : "evaluator",
+          role: needsBootstrap ? role : role === "inspector" || role === "evaluator" ? role : "inspector",
         });
         addToast("Account registered and signed in.", "success");
       }
+      navigate("/app/dashboard");
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      if (mode === "login" && email.includes("@") && password.length >= 4) {
+        setShowQuickCreate(true);
+      }
+      addToast(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleQuickRegister = async () => {
+    if (!email.includes("@") || password.length < 4) {
+      addToast("Enter a valid email and at least 4 characters for password.", "error");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const derivedName = fullName.trim() || email.split("@")[0] || "Field User";
+      await register({
+        email,
+        full_name: derivedName,
+        password,
+        role: needsBootstrap ? "admin" : "inspector",
+      });
+      addToast("New account created and signed in.", "success");
       navigate("/app/dashboard");
     } catch (err) {
       addToast(getApiErrorMessage(err), "error");
@@ -110,15 +140,14 @@ export const LoginPage: React.FC = () => {
             {mode === "register" && (
               <div>
                 <label htmlFor="auth-fullname" className="block text-xs font-medium text-[#94A3B8] mb-1">
-                  Full Name
+                  Full Name (Optional)
                 </label>
                 <input
                   id="auth-fullname"
                   type="text"
-                  required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Officer or Engineer Name"
+                  placeholder="Optional (auto-filled from email)"
                   className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#35D6C5]"
                 />
               </div>
@@ -132,9 +161,12 @@ export const LoginPage: React.FC = () => {
                 id="auth-email"
                 type="email"
                 required
-                placeholder="name@authority.gov.in"
+                placeholder="you@gmail.com or name@authority.gov.in"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setShowQuickCreate(false);
+                }}
                 className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#35D6C5]"
               />
             </div>
@@ -147,12 +179,34 @@ export const LoginPage: React.FC = () => {
                 id="auth-password"
                 type="password"
                 required
-                placeholder="Enter password"
+                minLength={4}
+                placeholder="Any password (min 4 characters)"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setShowQuickCreate(false);
+                }}
                 className="w-full bg-[#070C17] border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#35D6C5]"
               />
             </div>
+
+            {showQuickCreate && mode === "login" && (
+              <div className="rounded-lg border border-[#35D6C5]/40 bg-[#35D6C5]/10 p-3 space-y-2">
+                <p className="text-xs text-[#F4F7FC]">
+                  Account not found or new email? Create an account immediately using <span className="font-mono text-[#35D6C5]">{email}</span>:
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={submitting}
+                  onClick={handleQuickRegister}
+                  className="w-full"
+                >
+                  Create &amp; Sign In with {email}
+                </Button>
+              </div>
+            )}
 
             {mode === "register" && (
               <div>
